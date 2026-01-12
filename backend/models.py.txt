@@ -1,0 +1,75 @@
+from sqlalchemy import Column, Integer, String, Float, Text, Date, ForeignKey, Table, DateTime
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import relationship
+from datetime import datetime
+
+Base = declarative_base()
+
+# Связующая таблица для рецептов и продуктов
+recipe_products = Table('recipe_products', Base.metadata,
+    Column('recipe_id', Integer, ForeignKey('recipes.id')),
+    Column('product_id', Integer, ForeignKey('products.id')),
+    Column('quantity', Float),  # количество в граммах
+)
+
+class Product(Base):
+    __tablename__ = 'products'
+    
+    id = Column(Integer, primary_key=True)
+    name = Column(String(200), nullable=False)
+    calories = Column(Float)  # на 100г
+    protein = Column(Float)   # на 100г
+    fat = Column(Float)       # на 100г
+    carbs = Column(Float)     # на 100г
+    
+    recipes = relationship('Recipe', secondary=recipe_products, back_populates='products')
+
+class Recipe(Base):
+    __tablename__ = 'recipes'
+    
+    id = Column(Integer, primary_key=True)
+    name = Column(String(200), nullable=False)
+    description = Column(Text)
+    instructions = Column(Text)
+    cooking_time = Column(Integer)  # в минутах
+    servings = Column(Integer)
+    image_url = Column(String(500))
+    video_url = Column(String(500))
+    
+    products = relationship('Product', secondary=recipe_products, back_populates='recipes')
+
+class RecipeProduct(Base):
+    __tablename__ = 'recipe_products'
+    
+    recipe_id = Column(Integer, ForeignKey('recipes.id'), primary_key=True)
+    product_id = Column(Integer, ForeignKey('products.id'), primary_key=True)
+    quantity = Column(Float, nullable=False)  # в граммах
+
+class FoodLog(Base):
+    __tablename__ = 'food_log'
+    
+    id = Column(Integer, primary_key=True)
+    date = Column(Date, nullable=False, default=datetime.now().date)
+    recipe_id = Column(Integer, ForeignKey('recipes.id'), nullable=True)
+    product_id = Column(Integer, ForeignKey('products.id'), nullable=True)
+    quantity = Column(Float, nullable=False)  # в граммах
+    meal_type = Column(String(50))  # завтрак, обед, ужин, перекус
+    created_at = Column(DateTime, default=datetime.now)
+
+class WaterLog(Base):
+    __tablename__ = 'water_log'
+    
+    id = Column(Integer, primary_key=True)
+    date = Column(Date, nullable=False, default=datetime.now().date)
+    amount = Column(Float, nullable=False)  # в мл
+    created_at = Column(DateTime, default=datetime.now)
+
+class UserSettings(Base):
+    __tablename__ = 'user_settings'
+    
+    id = Column(Integer, primary_key=True)
+    daily_calories = Column(Float, default=2000)
+    daily_protein = Column(Float, default=100)
+    daily_fat = Column(Float, default=70)
+    daily_carbs = Column(Float, default=250)
+    daily_water = Column(Float, default=2000)  # в мл

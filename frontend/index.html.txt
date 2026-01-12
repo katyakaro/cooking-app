@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Кулинарный помощник</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🍳 Кулинарный помощник</h1>
+            <nav>
+                <button class="nav-btn active" data-page="recipes">Рецепты</button>
+                <button class="nav-btn" data-page="constructor">Конструктор</button>
+                <button class="nav-btn" data-page="diary">Дневник питания</button>
+                <button class="nav-btn" data-page="water">Вода</button>
+                <button class="nav-btn" data-page="settings">Настройки</button>
+            </nav>
+        </header>
+
+        <main>
+            <!-- Страница рецептов -->
+            <div id="recipes-page" class="page active">
+                <div class="page-header">
+                    <h2>Рецепты</h2>
+                    <button class="btn-primary" onclick="showAddRecipeModal()">+ Добавить рецепт</button>
+                </div>
+                <div id="recipes-list" class="recipes-grid"></div>
+            </div>
+
+            <!-- Страница конструктора -->
+            <div id="constructor-page" class="page">
+                <h2>Конструктор рецептов</h2>
+                <div class="constructor-container">
+                    <div class="products-selector">
+                        <h3>Выберите имеющиеся продукты:</h3>
+                        <div id="available-products" class="products-checkboxes"></div>
+                        <button class="btn-primary" onclick="findRecipesByProducts()">Найти рецепты</button>
+                    </div>
+                    <div class="found-recipes">
+                        <h3>Подходящие рецепты:</h3>
+                        <div id="found-recipes-list"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Страница дневника питания -->
+            <div id="diary-page" class="page">
+                <div class="page-header">
+                    <h2>Дневник питания</h2>
+                    <input type="date" id="diary-date" onchange="loadDiary()">
+                </div>
+                
+                <div class="nutrition-stats">
+                    <h3>Статистика за день</h3>
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-label">Калории</div>
+                            <div class="stat-value" id="stat-calories">0 / 2000</div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" id="progress-calories"></div>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Белки</div>
+                            <div class="stat-value" id="stat-protein">0 / 100 г</div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" id="progress-protein"></div>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Жиры</div>
+                            <div class="stat-value" id="stat-fat">0 / 70 г</div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" id="progress-fat"></div>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Углеводы</div>
+                            <div class="stat-value" id="stat-carbs">0 / 250 г</div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" id="progress-carbs"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="add-food-section">
+                    <h3>Добавить прием пищи</h3>
+                    <div class="add-food-form">
+                        <select id="meal-type">
+                            <option value="breakfast">Завтрак</option>
+                            <option value="lunch">Обед</option>
+                            <option value="dinner">Ужин</option>
+                            <option value="snack">Перекус</option>
+                        </select>
+                        <select id="food-type" onchange="loadFoodItems()">
+                            <option value="recipe">Рецепт</option>
+                            <option value="product">Продукт</option>
+                        </select>
+                        <select id="food-item"></select>
+                        <input type="number" id="food-quantity" placeholder="Количество (г)" min="1">
+                        <button class="btn-primary" onclick="addFoodLog()">Добавить</button>
+                    </div>
+                </div>
+
+                <div class="food-log">
+                    <h3>Приемы пищи</h3>
+                    <div id="food-log-list"></div>
+                </div>
+            </div>
+
+            <!-- Страница учета воды -->
+            <div id="water-page" class="page">
+                <div class="page-header">
+                    <h2>Учет воды</h2>
+                    <input type="date" id="water-date" onchange="loadWaterLog()">
+                </div>
+
+                <div class="water-stats">
+                    <div class="water-visual">
+                        <div class="water-glass">
+                            <div class="water-fill" id="water-fill"></div>
+                            <div class="water-amount" id="water-amount">0 мл</div>
+                        </div>
+                    </div>
+                    <div class="water-info">
+                        <p>Выпито: <strong id="water-consumed">0</strong> мл</p>
+                        <p>Цель: <strong id="water-target">2000</strong> мл</p>
+                        <p>Осталось: <strong id="water-remaining">2000</strong> мл</p>
+                    </div>
+                </div>
+
+                <div class="add-water-section">
+                    <h3>Добавить воду</h3>
+                    <div class="water-buttons">
+                        <button class="btn-water" onclick="addWater(100)">100 мл</button>
+                        <button class="btn-water" onclick="addWater(200)">200 мл</button>
+                        <button class="btn-water" onclick="addWater(250)">250 мл</button>
+                        <button class="btn-water" onclick="addWater(500)">500 мл</button>
+                    </div>
+                    <div class="custom-water">
+                        <input type="number" id="custom-water-amount" placeholder="Свое количество (мл)" min="1">
+                        <button class="btn-primary" onclick="addCustomWater()">Добавить</button>
+                    </div>
+                </div>
+
+                <div class="water-log">
+                    <h3>История</h3>
+                    <div id="water-log-list"></div>
+                </div>
+            </div>
+
+            <!-- Страница настроек -->
+            <div id="settings-page" class="page">
+                <h2>Настройки</h2>
+                <div class="settings-form">
+                    <h3>Дневные нормы</h3>
+                    <div class="form-group">
+                        <label>Калории (ккал):</label>
+                        <input type="number" id="setting-calories" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>Белки (г):</label>
+                        <input type="number" id="setting-protein" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>Жиры (г):</label>
+                        <input type="number" id="setting-fat" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>Углеводы (г):</label>
+                        <input type="number" id="setting-carbs" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>Вода (мл):</label>
+                        <input type="number" id="setting-water" min="0">
+                    </div>
+                    <button class="btn-primary" onclick="saveSettings()">Сохранить</button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Модальное окно для просмотра рецепта -->
+    <div id="recipe-modal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeRecipeModal()">&times;</span>
+            <div id="recipe-details"></div>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>

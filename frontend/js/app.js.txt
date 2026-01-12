@@ -1,0 +1,634 @@
+const API_URL = 'http://localhost:5000/api';
+
+let currentRecipes = [];
+let currentProducts = [];
+let currentSettings = {};
+
+// Инициализация
+document.addEventListener('DOMContentLoaded', () => {
+    initNavigation();
+    loadRecipes();
+    loadProducts();
+    loadSettings();
+    
+    // Установка текущей даты
+    const today = new Date().toISOString().split('T')[0];
+    document.getElementById('diary-date').value = today;
+    document.getElementById('water-date').value = today;
+    
+    loadDiary();
+    loadWaterLog();
+});
+
+// Навигация
+function initNavigation() {
+    const navButtons = document.querySelectorAll('.nav-btn');
+    navButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const page = btn.dataset.page;
+            showPage(page);
+        });
+    });
+}
+
+function showPage(pageName) {
+    // Скрыть все страницы
+    document.querySelectorAll('.page').forEach(page => {
+        page.classList.remove('active');
+    });
+    
+    // Показать выбранную страницу
+    document.getElementById(`${pageName}-page`).classList.add('active');
+    
+    // Обновить активную кнопку
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.remove('active');
+        if (btn.dataset.page === pageName) {
+            btn.classList.add('active');
+        }
+    });
+}
+
+// ============= РЕЦЕПТЫ =============
+
+async function loadRecipes() {
+    try {
+        const response = await fetch(`${API_URL}/recipes`);
+        currentRecipes = await response.json();
+        displayRecipes(currentRecipes);
+    } catch (error) {
+        console.error('Error loading recipes:', error);
+    }
+}
+
+function displayRecipes(recipes) {
+    const container = document.getElementById('recipes-list');
+    container.innerHTML = '';
+    
+    recipes.forEach(recipe => {
+        const card = document.createElement('div');
+        card.className = 'recipe-card';
+        card.onclick = () => showRecipeDetails(recipe.id);
+        
+        card.innerHTML = `
+            ${recipe.image_url ? 
+                `<img src="${recipe.image_url}" alt="${recipe.name}" class="recipe-image">` :
+                `<div class="recipe-image"></div>`
+            }
+            <div class="recipe-info">
+                <h3 class="recipe-title">${recipe.name}</h3>
+                <p class="recipe-description">${recipe.description || ''}</p>
+                <div class="recipe-nutrition">
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Калории</div>
+                        <div class="nutrition-value">${recipe.nutrition.calories}</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Белки</div>
+                        <div class="nutrition-value">${recipe.nutrition.protein}г</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Жиры</div>
+                        <div class="nutrition-value">${recipe.nutrition.fat}г</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Углеводы</div>
+                        <div class="nutrition-value">${recipe.nutrition.carbs}г</div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        container.appendChild(card);
+    });
+}
+
+async function showRecipeDetails(recipeId) {
+    try {
+        const response = await fetch(`${API_URL}/recipes/${recipeId}`);
+        const recipe = await response.json();
+        
+        const modal = document.getElementById('recipe-modal');
+        const details = document.getElementById('recipe-details');
+        
+        details.innerHTML = `
+            ${recipe.image_url ? 
+                `<img src="${recipe.image_url}" alt="${recipe.name}" class="recipe-detail-image">` : ''
+            }
+            <h2 class="recipe-detail-title">${recipe.name}</h2>
+            
+            <div class="recipe-detail-section">
+                <h3>Описание</h3>
+                <p>${recipe.description || 'Нет описания'}</p>
+            </div>
+            
+            <div class="recipe-detail-section">
+                <h3>Пищевая ценность</h3>
+                <div class="recipe-nutrition">
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Калории</div>
+                        <div class="nutrition-value">${recipe.nutrition.calories} ккал</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Белки</div>
+                        <div class="nutrition-value">${recipe.nutrition.protein} г</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Жиры</div>
+                        <div class="nutrition-value">${recipe.nutrition.fat} г</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Углеводы</div>
+                        <div class="nutrition-value">${recipe.nutrition.carbs} г</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="recipe-detail-section">
+                <h3>Ингредиенты</h3>
+                <ul class="ingredients-list">
+                    ${recipe.products.map(p => 
+                        `<li>${p.name} - ${p.quantity}г</li>`
+                    ).join('')}
+                </ul>
+            </div>
+            
+            <div class="recipe-detail-section">
+                <h3>Приготовление</h3>
+                <div class="instructions">${recipe.instructions || 'Инструкции не указаны'}</div>
+            </div>
+            
+            ${recipe.video_url ? 
+                `<div class="recipe-detail-section">
+                    <h3>Видео</h3>
+                    <iframe width="100%" height="400" src="${recipe.video_url}" frameborder="0" allowfullscreen></iframe>
+                </div>` : ''
+            }
+        `;
+        
+        modal.classList.add('active');
+    } catch (error) {
+        console.error('Error loading recipe details:', error);
+    }
+}
+
+function closeRecipeModal() {
+    document.getElementById('recipe-modal').classList.remove('active');
+}
+
+// ============= ПРОДУКТЫ =============
+
+async function loadProducts() {
+    try {
+        const response = await fetch(`${API_URL}/products`);
+        currentProducts = await response.json();
+        displayProductsForConstructor();
+    } catch (error) {
+        console.error('Error loading products:', error);
+    }
+}
+
+function displayProductsForConstructor() {
+    const container = document.getElementById('available-products');
+    container.innerHTML = '';
+    
+    currentProducts.forEach(product => {
+        const checkbox = document.createElement('div');
+        checkbox.className = 'product-checkbox';
+        checkbox.innerHTML = `
+            <input type="checkbox" id="product-${product.id}" value="${product.id}">
+            <label for="product-${product.id}">${product.name}</label>
+        `;
+        container.appendChild(checkbox);
+    });
+}
+
+// ============= КОНСТРУКТОР =============
+
+async function findRecipesByProducts() {
+    const checkboxes = document.querySelectorAll('#available-products input[type="checkbox"]:checked');
+    const productIds = Array.from(checkboxes).map(cb => parseInt(cb.value));
+    
+    if (productIds.length === 0) {
+        alert('Выберите хотя бы один продукт');
+        return;
+    }
+    
+    try {
+        const response = await fetch(`${API_URL}/recipes/find-by-products`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ product_ids: productIds })
+        });
+        
+        const recipes = await response.json();
+        displayFoundRecipes(recipes);
+    } catch (error) {
+        console.error('Error finding recipes:', error);
+    }
+}
+
+function displayFoundRecipes(recipes) {
+    const container = document.getElementById('found-recipes-list');
+    container.innerHTML = '';
+    
+    if (recipes.length === 0) {
+        container.innerHTML = '<p>Рецепты не найдены. Попробуйте выбрать другие продукты.</p>';
+        return;
+    }
+    
+    recipes.forEach(recipe => {
+        const card = document.createElement('div');
+        card.className = 'recipe-card';
+        card.onclick = () => showRecipeDetails(recipe.id);
+        
+        const missingProducts = recipe.products.filter(p => !p.available);
+        
+        card.innerHTML = `
+            <div class="recipe-info">
+                <h3 class="recipe-title">
+                    ${recipe.name}
+                    <span class="match-percentage">${recipe.match_percentage}% совпадение</span>
+                </h3>
+                <p class="recipe-description">${recipe.description || ''}</p>
+                
+                ${missingProducts.length > 0 ? 
+                    `<div style="margin-top: 10px; color: #dc3545;">
+                        <strong>Не хватает:</strong> ${missingProducts.map(p => p.name).join(', ')}
+                    </div>` : 
+                    `<div style="margin-top: 10px; color: #28a745;">
+                        <strong>✓ Все продукты в наличии!</strong>
+                    </div>`
+                }
+                
+                <div class="recipe-nutrition">
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Калории</div>
+                        <div class="nutrition-value">${recipe.nutrition.calories}</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Белки</div>
+                        <div class="nutrition-value">${recipe.nutrition.protein}г</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Жиры</div>
+                        <div class="nutrition-value">${recipe.nutrition.fat}г</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-label">Углеводы</div>
+                        <div class="nutrition-value">${recipe.nutrition.carbs}г</div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        container.appendChild(card);
+    });
+}
+
+// ============= ДНЕВНИК ПИТАНИЯ =============
+
+async function loadDiary() {
+    const date = document.getElementById('diary-date').value;
+    await loadFoodLog(date);
+    await loadNutritionStats(date);
+}
+
+async function loadFoodLog(date) {
+    try {
+        const response = await fetch(`${API_URL}/food-log?date=${date}`);
+        const logs = await response.json();
+        displayFoodLog(logs);
+    } catch (error) {
+        console.error('Error loading food log:', error);
+    }
+}
+
+function displayFoodLog(logs) {
+    const container = document.getElementById('food-log-list');
+    container.innerHTML = '';
+    
+    if (logs.length === 0) {
+        container.innerHTML = '<p>Нет записей за этот день</p>';
+        return;
+    }
+    
+    const mealTypes = {
+        'breakfast': 'Завтрак',
+        'lunch': 'Обед',
+        'dinner': 'Ужин',
+        'snack': 'Перекус'
+    };
+    
+    logs.forEach(log => {
+        const item = document.createElement('div');
+        item.className = 'food-log-item';
+        
+        item.innerHTML = `
+            <div class="food-log-info">
+                <div class="food-log-name">${log.name} (${log.quantity}г)</div>
+                <div class="food-log-details">${mealTypes[log.meal_type] || log.meal_type}</div>
+                <div class="food-log-nutrition">
+                    <span>Калории: ${log.nutrition.calories}</span>
+                    <span>Б: ${log.nutrition.protein}г</span>
+                    <span>Ж: ${log.nutrition.fat}г</span>
+                    <span>У: ${log.nutrition.carbs}г</span>
+                </div>
+            </div>
+            <button class="btn-delete" onclick="deleteFoodLog(${log.id})">Удалить</button>
+        `;
+        
+        container.appendChild(item);
+    });
+}
+
+async function loadNutritionStats(date) {
+    try {
+        const response = await fetch(`${API_URL}/nutrition-stats?date=${date}`);
+        const stats = await response.json();
+        displayNutritionStats(stats);
+    } catch (error) {
+        console.error('Error loading nutrition stats:', error);
+    }
+}
+
+function displayNutritionStats(stats) {
+    // Калории
+    document.getElementById('stat-calories').textContent = 
+        `${stats.consumed.calories} / ${stats.target.calories}`;
+    updateProgressBar('calories', stats.consumed.calories, stats.target.calories);
+    
+    // Белки
+    document.getElementById('stat-protein').textContent = 
+        `${stats.consumed.protein} / ${stats.target.protein} г`;
+    updateProgressBar('protein', stats.consumed.protein, stats.target.protein);
+    
+    // Жиры
+    document.getElementById('stat-fat').textContent = 
+        `${stats.consumed.fat} / ${stats.target.fat} г`;
+    updateProgressBar('fat', stats.consumed.fat, stats.target.fat);
+    
+    // Углеводы
+    document.getElementById('stat-carbs').textContent = 
+        `${stats.consumed.carbs} / ${stats.target.carbs} г`;
+    updateProgressBar('carbs', stats.consumed.carbs, stats.target.carbs);
+}
+
+function updateProgressBar(type, consumed, target) {
+    const percentage = Math.min((consumed / target) * 100, 100);
+    const progressBar = document.getElementById(`progress-${type}`);
+    progressBar.style.width = `${percentage}%`;
+    
+    if (percentage > 100) {
+        progressBar.style.background = '#dc3545';
+    } else if (percentage > 80) {
+        progressBar.style.background = 'linear-gradient(90deg, #28a745 0%, #20c997 100%)';
+    } else {
+        progressBar.style.background = 'linear-gradient(90deg, #667eea 0%, #764ba2 100%)';
+    }
+}
+
+async function loadFoodItems() {
+    const foodType = document.getElementById('food-type').value;
+    const select = document.getElementById('food-item');
+    select.innerHTML = '<option value="">Выберите...</option>';
+    
+    if (foodType === 'recipe') {
+        currentRecipes.forEach(recipe => {
+            const option = document.createElement('option');
+            option.value = recipe.id;
+            option.textContent = recipe.name;
+            select.appendChild(option);
+        });
+    } else {
+        currentProducts.forEach(product => {
+            const option = document.createElement('option');
+            option.value = product.id;
+            option.textContent = product.name;
+            select.appendChild(option);
+        });
+    }
+}
+
+async function addFoodLog() {
+    const date = document.getElementById('diary-date').value;
+    const mealType = document.getElementById('meal-type').value;
+    const foodType = document.getElementById('food-type').value;
+    const foodItemId = document.getElementById('food-item').value;
+    const quantity = document.getElementById('food-quantity').value;
+    
+    if (!foodItemId || !quantity) {
+        alert('Заполните все поля');
+        return;
+    }
+    
+    const data = {
+        date: date,
+        meal_type: mealType,
+        quantity: parseFloat(quantity)
+    };
+    
+    if (foodType === 'recipe') {
+        data.recipe_id = parseInt(foodItemId);
+    } else {
+        data.product_id = parseInt(foodItemId);
+    }
+    
+    try {
+        const response = await fetch(`${API_URL}/food-log`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(data)
+        });
+        
+        if (response.ok) {
+            document.getElementById('food-quantity').value = '';
+            loadDiary();
+        }
+    } catch (error) {
+        console.error('Error adding food log:', error);
+    }
+}
+
+async function deleteFoodLog(logId) {
+    if (!confirm('Удалить запись?')) return;
+    
+    try {
+        const response = await fetch(`${API_URL}/food-log/${logId}`, {
+            method: 'DELETE'
+        });
+        
+        if (response.ok) {
+            loadDiary();
+        }
+    } catch (error) {
+        console.error('Error deleting food log:', error);
+    }
+}
+
+// ============= УЧЕТ ВОДЫ =============
+
+async function loadWaterLog() {
+    const date = document.getElementById('water-date').value;
+    
+    try {
+        const response = await fetch(`${API_URL}/water-log?date=${date}`);
+        const data = await response.json();
+        displayWaterLog(data);
+    } catch (error) {
+        console.error('Error loading water log:', error);
+    }
+}
+
+function displayWaterLog(data) {
+    // Обновляем визуализацию
+    const percentage = Math.min((data.total / data.target) * 100, 100);
+    document.getElementById('water-fill').style.height = `${percentage}%`;
+    document.getElementById('water-amount').textContent = `${data.total} мл`;
+    
+    // Обновляем информацию
+    document.getElementById('water-consumed').textContent = data.total;
+    document.getElementById('water-target').textContent = data.target;
+    document.getElementById('water-remaining').textContent = Math.max(0, data.remaining);
+    
+    // Отображаем историю
+    const container = document.getElementById('water-log-list');
+    container.innerHTML = '';
+    
+    if (data.logs.length === 0) {
+        container.innerHTML = '<p>Нет записей за этот день</p>';
+        return;
+    }
+    
+    data.logs.forEach(log => {
+        const item = document.createElement('div');
+        item.className = 'water-log-item';
+        
+        const time = new Date(log.created_at).toLocaleTimeString('ru-RU', {
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+        
+        item.innerHTML = `
+            <div>
+                <strong>${log.amount} мл</strong>
+                <span style="color: #666; margin-left: 10px;">${time}</span>
+            </div>
+            <button class="btn-delete" onclick="deleteWaterLog(${log.id})">Удалить</button>
+        `;
+        
+        container.appendChild(item);
+    });
+}
+
+async function addWater(amount) {
+    const date = document.getElementById('water-date').value;
+    
+    try {
+        const response = await fetch(`${API_URL}/water-log`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                date: date,
+                amount: amount
+            })
+        });
+        
+        if (response.ok) {
+            loadWaterLog();
+        }
+    } catch (error) {
+        console.error('Error adding water log:', error);
+    }
+}
+
+async function addCustomWater() {
+    const amount = document.getElementById('custom-water-amount').value;
+    
+    if (!amount || amount <= 0) {
+        alert('Введите корректное количество');
+        return;
+    }
+    
+    await addWater(parseFloat(amount));
+    document.getElementById('custom-water-amount').value = '';
+}
+
+async function deleteWaterLog(logId) {
+    if (!confirm('Удалить запись?')) return;
+    
+    try {
+        const response = await fetch(`${API_URL}/water-log/${logId}`, {
+            method: 'DELETE'
+        });
+        
+        if (response.ok) {
+            loadWaterLog();
+        }
+    } catch (error) {
+        console.error('Error deleting water log:', error);
+    }
+}
+
+// ============= НАСТРОЙКИ =============
+
+async function loadSettings() {
+    try {
+        const response = await fetch(`${API_URL}/settings`);
+        currentSettings = await response.json();
+        displaySettings();
+    } catch (error) {
+        console.error('Error loading settings:', error);
+    }
+}
+
+function displaySettings() {
+    document.getElementById('setting-calories').value = currentSettings.daily_calories;
+    document.getElementById('setting-protein').value = currentSettings.daily_protein;
+    document.getElementById('setting-fat').value = currentSettings.daily_fat;
+    document.getElementById('setting-carbs').value = currentSettings.daily_carbs;
+    document.getElementById('setting-water').value = currentSettings.daily_water;
+}
+
+async function saveSettings() {
+    const settings = {
+        daily_calories: parseFloat(document.getElementById('setting-calories').value),
+        daily_protein: parseFloat(document.getElementById('setting-protein').value),
+        daily_fat: parseFloat(document.getElementById('setting-fat').value),
+        daily_carbs: parseFloat(document.getElementById('setting-carbs').value),
+        daily_water: parseFloat(document.getElementById('setting-water').value)
+    };
+    
+    try {
+        const response = await fetch(`${API_URL}/settings`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(settings)
+        });
+        
+        if (response.ok) {
+            alert('Настройки сохранены');
+            currentSettings = settings;
+            loadDiary();
+            loadWaterLog();
+        }
+    } catch (error) {
+        console.error('Error saving settings:', error);
+    }
+}
+
+// Закрытие модального окна при клике вне его
+window.onclick = function(event) {
+    const modal = document.getElementById('recipe-modal');
+    if (event.target === modal) {
+        closeRecipeModal();
+    }
+}

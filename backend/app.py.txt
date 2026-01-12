@@ -1,0 +1,561 @@
+from flask import Flask, request, jsonify
+from flask_cors import CORS
+from sqlalchemy.orm import Session
+from sqlalchemy import and_, func
+from datetime import datetime, date
+from database import engine, SessionLocal, init_db
+from models import Product, Recipe, RecipeProduct, FoodLog, WaterLog, UserSettings
+import json
+
+app = Flask(__name__)
+CORS(app)
+
+# Инициализация БД
+init_db()
+
+def get_db():
+    db = SessionLocal()
+    try:
+        return db
+    finally:
+        pass
+
+# ============= ПРОДУКТЫ =============
+
+@app.route('/api/products', methods=['GET'])
+def get_products():
+    db = SessionLocal()
+    try:
+        products = db.query(Product).all()
+        return jsonify([{
+            'id': p.id,
+            'name': p.name,
+            'calories': p.calories,
+            'protein': p.protein,
+            'fat': p.fat,
+            'carbs': p.carbs
+        } for p in products])
+    finally:
+        db.close()
+
+@app.route('/api/products', methods=['POST'])
+def add_product():
+    db = SessionLocal()
+    try:
+        data = request.json
+        product = Product(
+            name=data['name'],
+            calories=data.get('calories', 0),
+            protein=data.get('protein', 0),
+            fat=data.get('fat', 0),
+            carbs=data.get('carbs', 0)
+        )
+        db.add(product)
+        db.commit()
+        return jsonify({'id': product.id, 'message': 'Product added'}), 201
+    finally:
+        db.close()
+
+# ============= РЕЦЕПТЫ =============
+
+@app.route('/api/recipes', methods=['GET'])
+def get_recipes():
+    db = SessionLocal()
+    try:
+        recipes = db.query(Recipe).all()
+        result = []
+        
+        for recipe in recipes:
+            # Получаем продукты для рецепта
+            recipe_prods = db.query(RecipeProduct).filter(
+                RecipeProduct.recipe_id == recipe.id
+            ).all()
+            
+            products_list = []
+            total_calories = 0
+            total_protein = 0
+            total_fat = 0
+            total_carbs = 0
+            
+            for rp in recipe_prods:
+                product = db.query(Product).filter(Product.id == rp.product_id).first()
+                if product:
+                    quantity_ratio = rp.quantity / 100
+                    products_list.append({
+                        'id': product.id,
+                        'name': product.name,
+                        'quantity': rp.quantity
+                    })
+                    total_calories += product.calories * quantity_ratio
+                    total_protein += product.protein * quantity_ratio
+                    total_fat += product.fat * quantity_ratio
+                    total_carbs += product.carbs * quantity_ratio
+            
+            result.append({
+                'id': recipe.id,
+                'name': recipe.name,
+                'description': recipe.description,
+                'instructions': recipe.instructions,
+                'cooking_time': recipe.cooking_time,
+                'servings': recipe.servings,
+                'image_url': recipe.image_url,
+                'video_url': recipe.video_url,
+                'products': products_list,
+                'nutrition': {
+                    'calories': round(total_calories, 2),
+                    'protein': round(total_protein, 2),
+                    'fat': round(total_fat, 2),
+                    'carbs': round(total_carbs, 2)
+                }
+            })
+        
+        return jsonify(result)
+    finally:
+        db.close()
+
+@app.route('/api/recipes/<int:recipe_id>', methods=['GET'])
+def get_recipe(recipe_id):
+    db = SessionLocal()
+    try:
+        recipe = db.query(Recipe).filter(Recipe.id == recipe_id).first()
+        if not recipe:
+            return jsonify({'error': 'Recipe not found'}), 404
+        
+        recipe_prods = db.query(RecipeProduct).filter(
+            RecipeProduct.recipe_id == recipe.id
+        ).all()
+        
+        products_list = []
+        total_calories = 0
+        total_protein = 0
+        total_fat = 0
+        total_carbs = 0
+        
+        for rp in recipe_prods:
+            product = db.query(Product).filter(Product.id == rp.product_id).first()
+            if product:
+                quantity_ratio = rp.quantity / 100
+                products_list.append({
+                    'id': product.id,
+                    'name': product.name,
+                    'quantity': rp.quantity,
+                    'calories': round(product.calories * quantity_ratio, 2),
+                    'protein': round(product.protein * quantity_ratio, 2),
+                    'fat': round(product.fat * quantity_ratio, 2),
+                    'carbs': round(product.carbs * quantity_ratio, 2)
+                })
+                total_calories += product.calories * quantity_ratio
+                total_protein += product.protein * quantity_ratio
+                total_fat += product.fat * quantity_ratio
+                total_carbs += product.carbs * quantity_ratio
+        
+        return jsonify({
+            'id': recipe.id,
+            'name': recipe.name,
+            'description': recipe.description,
+            'instructions': recipe.instructions,
+            'cooking_time': recipe.cooking_time,
+            'servings': recipe.servings,
+            'image_url': recipe.image_url,
+            'video_url': recipe.video_url,
+            'products': products_list,
+            'nutrition': {
+                'calories': round(total_calories, 2),
+                'protein': round(total_protein, 2),
+                'fat': round(total_fat, 2),
+                'carbs': round(total_carbs, 2)
+            }
+        })
+    finally:
+        db.close()
+
+@app.route('/api/recipes', methods=['POST'])
+def add_recipe():
+    db = SessionLocal()
+    try:
+        data = request.json
+        recipe = Recipe(
+            name=data['name'],
+            description=data.get('description', ''),
+            instructions=data.get('instructions', ''),
+            cooking_time=data.get('cooking_time', 0),
+            servings=data.get('servings', 1),
+            image_url=data.get('image_url', ''),
+            video_url=data.get('video_url', '')
+        )
+        db.add(recipe)
+        db.flush()
+        
+        # Добавляем продукты к рецепту
+        for product_data in data.get('products', []):
+            recipe_product = RecipeProduct(
+                recipe_id=recipe.id,
+                product_id=product_data['product_id'],
+                quantity=product_data['quantity']
+            )
+            db.add(recipe_product)
+        
+        db.commit()
+        return jsonify({'id': recipe.id, 'message': 'Recipe added'}), 201
+    except Exception as e:
+        db.rollback()
+        return jsonify({'error': str(e)}), 400
+    finally:
+        db.close()
+
+# ============= КОНСТРУКТОР РЕЦЕПТОВ =============
+
+@app.route('/api/recipes/find-by-products', methods=['POST'])
+def find_recipes_by_products():
+    db = SessionLocal()
+    try:
+        data = request.json
+        available_product_ids = data.get('product_ids', [])
+        
+        if not available_product_ids:
+            return jsonify([])
+        
+        # Находим рецепты, которые можно приготовить из имеющихся продуктов
+        recipes = db.query(Recipe).all()
+        suitable_recipes = []
+        
+        for recipe in recipes:
+            recipe_prods = db.query(RecipeProduct).filter(
+                RecipeProduct.recipe_id == recipe.id
+            ).all()
+            
+            recipe_product_ids = [rp.product_id for rp in recipe_prods]
+            
+            # Проверяем, все ли продукты рецепта есть в наличии
+            missing_products = set(recipe_product_ids) - set(available_product_ids)
+            match_percentage = (len(recipe_product_ids) - len(missing_products)) / len(recipe_product_ids) * 100 if recipe_product_ids else 0
+            
+            if match_percentage >= 70:  # Если совпадает хотя бы 70% продуктов
+                products_list = []
+                total_calories = 0
+                total_protein = 0
+                total_fat = 0
+                total_carbs = 0
+                
+                for rp in recipe_prods:
+                    product = db.query(Product).filter(Product.id == rp.product_id).first()
+                    if product:
+                        quantity_ratio = rp.quantity / 100
+                        products_list.append({
+                            'id': product.id,
+                            'name': product.name,
+                            'quantity': rp.quantity,
+                            'available': product.id in available_product_ids
+                        })
+                        total_calories += product.calories * quantity_ratio
+                        total_protein += product.protein * quantity_ratio
+                        total_fat += product.fat * quantity_ratio
+                        total_carbs += product.carbs * quantity_ratio
+                
+                suitable_recipes.append({
+                    'id': recipe.id,
+                    'name': recipe.name,
+                    'description': recipe.description,
+                    'match_percentage': round(match_percentage, 2),
+                    'products': products_list,
+                    'nutrition': {
+                        'calories': round(total_calories, 2),
+                        'protein': round(total_protein, 2),
+                        'fat': round(total_fat, 2),
+                        'carbs': round(total_carbs, 2)
+                    }
+                })
+        
+        # Сортируем по проценту совпадения
+        suitable_recipes.sort(key=lambda x: x['match_percentage'], reverse=True)
+        
+        return jsonify(suitable_recipes)
+    finally:
+        db.close()
+
+# ============= ДНЕВНИК ПИТАНИЯ =============
+
+@app.route('/api/food-log', methods=['GET'])
+def get_food_log():
+    db = SessionLocal()
+    try:
+        date_str = request.args.get('date', str(date.today()))
+        log_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        
+        logs = db.query(FoodLog).filter(FoodLog.date == log_date).all()
+        result = []
+        
+        for log in logs:
+            item = {
+                'id': log.id,
+                'date': str(log.date),
+                'quantity': log.quantity,
+                'meal_type': log.meal_type,
+                'created_at': str(log.created_at)
+            }
+            
+            if log.recipe_id:
+                recipe = db.query(Recipe).filter(Recipe.id == log.recipe_id).first()
+                if recipe:
+                    # Рассчитываем КБЖУ для съеденной порции
+                    recipe_prods = db.query(RecipeProduct).filter(
+                        RecipeProduct.recipe_id == recipe.id
+                    ).all()
+                    
+                    total_weight = sum(rp.quantity for rp in recipe_prods)
+                    portion_ratio = log.quantity / total_weight if total_weight > 0 else 0
+                    
+                    calories = protein = fat = carbs = 0
+                    for rp in recipe_prods:
+                        product = db.query(Product).filter(Product.id == rp.product_id).first()
+                        if product:
+                            quantity_ratio = (rp.quantity * portion_ratio) / 100
+                            calories += product.calories * quantity_ratio
+                            protein += product.protein * quantity_ratio
+                            fat += product.fat * quantity_ratio
+                            carbs += product.carbs * quantity_ratio
+                    
+                    item['type'] = 'recipe'
+                    item['name'] = recipe.name
+                    item['nutrition'] = {
+                        'calories': round(calories, 2),
+                        'protein': round(protein, 2),
+                        'fat': round(fat, 2),
+                        'carbs': round(carbs, 2)
+                    }
+            
+            elif log.product_id:
+                product = db.query(Product).filter(Product.id == log.product_id).first()
+                if product:
+                    quantity_ratio = log.quantity / 100
+                    item['type'] = 'product'
+                    item['name'] = product.name
+                    item['nutrition'] = {
+                        'calories': round(product.calories * quantity_ratio, 2),
+                        'protein': round(product.protein * quantity_ratio, 2),
+                        'fat': round(product.fat * quantity_ratio, 2),
+                        'carbs': round(product.carbs * quantity_ratio, 2)
+                    }
+            
+            result.append(item)
+        
+        return jsonify(result)
+    finally:
+        db.close()
+
+@app.route('/api/food-log', methods=['POST'])
+def add_food_log():
+    db = SessionLocal()
+    try:
+        data = request.json
+        log_date = datetime.strptime(data.get('date', str(date.today())), '%Y-%m-%d').date()
+        
+        food_log = FoodLog(
+            date=log_date,
+            recipe_id=data.get('recipe_id'),
+            product_id=data.get('product_id'),
+            quantity=data['quantity'],
+            meal_type=data.get('meal_type', 'other')
+        )
+        db.add(food_log)
+        db.commit()
+        
+        return jsonify({'id': food_log.id, 'message': 'Food log added'}), 201
+    finally:
+        db.close()
+
+@app.route('/api/food-log/<int:log_id>', methods=['DELETE'])
+def delete_food_log(log_id):
+    db = SessionLocal()
+    try:
+        log = db.query(FoodLog).filter(FoodLog.id == log_id).first()
+        if not log:
+            return jsonify({'error': 'Log not found'}), 404
+        
+        db.delete(log)
+        db.commit()
+        return jsonify({'message': 'Log deleted'}), 200
+    finally:
+        db.close()
+
+# ============= СТАТИСТИКА ПИТАНИЯ =============
+
+@app.route('/api/nutrition-stats', methods=['GET'])
+def get_nutrition_stats():
+    db = SessionLocal()
+    try:
+        date_str = request.args.get('date', str(date.today()))
+        log_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        
+        logs = db.query(FoodLog).filter(FoodLog.date == log_date).all()
+        
+        total_calories = 0
+        total_protein = 0
+        total_fat = 0
+        total_carbs = 0
+        
+        for log in logs:
+            if log.recipe_id:
+                recipe_prods = db.query(RecipeProduct).filter(
+                    RecipeProduct.recipe_id == log.recipe_id
+                ).all()
+                
+                total_weight = sum(rp.quantity for rp in recipe_prods)
+                portion_ratio = log.quantity / total_weight if total_weight > 0 else 0
+                
+                for rp in recipe_prods:
+                    product = db.query(Product).filter(Product.id == rp.product_id).first()
+                    if product:
+                        quantity_ratio = (rp.quantity * portion_ratio) / 100
+                        total_calories += product.calories * quantity_ratio
+                        total_protein += product.protein * quantity_ratio
+                        total_fat += product.fat * quantity_ratio
+                        total_carbs += product.carbs * quantity_ratio
+            
+            elif log.product_id:
+                product = db.query(Product).filter(Product.id == log.product_id).first()
+                if product:
+                    quantity_ratio = log.quantity / 100
+                    total_calories += product.calories * quantity_ratio
+                    total_protein += product.protein * quantity_ratio
+                    total_fat += product.fat * quantity_ratio
+                    total_carbs += product.carbs * quantity_ratio
+        
+        # Получаем настройки пользователя
+        settings = db.query(UserSettings).first()
+        if not settings:
+            settings = UserSettings()
+            db.add(settings)
+            db.commit()
+        
+        return jsonify({
+            'consumed': {
+                'calories': round(total_calories, 2),
+                'protein': round(total_protein, 2),
+                'fat': round(total_fat, 2),
+                'carbs': round(total_carbs, 2)
+            },
+            'target': {
+                'calories': settings.daily_calories,
+                'protein': settings.daily_protein,
+                'fat': settings.daily_fat,
+                'carbs': settings.daily_carbs
+            },
+            'remaining': {
+                'calories': round(settings.daily_calories - total_calories, 2),
+                'protein': round(settings.daily_protein - total_protein, 2),
+                'fat': round(settings.daily_fat - total_fat, 2),
+                'carbs': round(settings.daily_carbs - total_carbs, 2)
+            }
+        })
+    finally:
+        db.close()
+
+# ============= УЧЕТ ВОДЫ =============
+
+@app.route('/api/water-log', methods=['GET'])
+def get_water_log():
+    db = SessionLocal()
+    try:
+        date_str = request.args.get('date', str(date.today()))
+        log_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        
+        logs = db.query(WaterLog).filter(WaterLog.date == log_date).all()
+        total_water = sum(log.amount for log in logs)
+        
+        settings = db.query(UserSettings).first()
+        if not settings:
+            settings = UserSettings()
+            db.add(settings)
+            db.commit()
+        
+        return jsonify({
+            'logs': [{
+                'id': log.id,
+                'amount': log.amount,
+                'created_at': str(log.created_at)
+            } for log in logs],
+            'total': total_water,
+            'target': settings.daily_water,
+            'remaining': settings.daily_water - total_water
+        })
+    finally:
+        db.close()
+
+@app.route('/api/water-log', methods=['POST'])
+def add_water_log():
+    db = SessionLocal()
+    try:
+        data = request.json
+        log_date = datetime.strptime(data.get('date', str(date.today())), '%Y-%m-%d').date()
+        
+        water_log = WaterLog(
+            date=log_date,
+            amount=data['amount']
+        )
+        db.add(water_log)
+        db.commit()
+        
+        return jsonify({'id': water_log.id, 'message': 'Water log added'}), 201
+    finally:
+        db.close()
+
+@app.route('/api/water-log/<int:log_id>', methods=['DELETE'])
+def delete_water_log(log_id):
+    db = SessionLocal()
+    try:
+        log = db.query(WaterLog).filter(WaterLog.id == log_id).first()
+        if not log:
+            return jsonify({'error': 'Log not found'}), 404
+        
+        db.delete(log)
+        db.commit()
+        return jsonify({'message': 'Log deleted'}), 200
+    finally:
+        db.close()
+
+# ============= НАСТРОЙКИ =============
+
+@app.route('/api/settings', methods=['GET'])
+def get_settings():
+    db = SessionLocal()
+    try:
+        settings = db.query(UserSettings).first()
+        if not settings:
+            settings = UserSettings()
+            db.add(settings)
+            db.commit()
+        
+        return jsonify({
+            'daily_calories': settings.daily_calories,
+            'daily_protein': settings.daily_protein,
+            'daily_fat': settings.daily_fat,
+            'daily_carbs': settings.daily_carbs,
+            'daily_water': settings.daily_water
+        })
+    finally:
+        db.close()
+
+@app.route('/api/settings', methods=['PUT'])
+def update_settings():
+    db = SessionLocal()
+    try:
+        data = request.json
+        settings = db.query(UserSettings).first()
+        if not settings:
+            settings = UserSettings()
+            db.add(settings)
+        
+        settings.daily_calories = data.get('daily_calories', settings.daily_calories)
+        settings.daily_protein = data.get('daily_protein', settings.daily_protein)
+        settings.daily_fat = data.get('daily_fat', settings.daily_fat)
+        settings.daily_carbs = data.get('daily_carbs', settings.daily_carbs)
+        settings.daily_water = data.get('daily_water', settings.daily_water)
+        
+        db.commit()
+        return jsonify({'message': 'Settings updated'}), 200
+    finally:
+        db.close()
+
+if __name__ == '__main__':
+    app.run(debug=True, port=5000)
